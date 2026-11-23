@@ -181,6 +181,66 @@ final class AttributeEscapingTest extends TestCase
         $this->assertMatchesRegularExpression( '/class="[^"]*&quot;[^"]*onclick[^"]*"/', $result );
     }
 
+    // =========================================================
+    // CVE-2026-111803 (Wordfence, 2026-11) — href breakout via \x22 in comment HTML
+    // =========================================================
+
+    /**
+     * An unauthenticated comment holds <a href="tel:1\x22 onclick=alert(1)//">. KSES keeps
+     * the backslash text, and shortcode_parse_atts() decodes C-style escapes: before
+     * WordPress 7.1.5 \x22 became a real quote (7.1.5 makes it &quot;). Link attributes
+     * must come back exactly as written in the page.
+     */
+    public function test_link_attributes_are_parsed_literally(): void
+    {
+        $attrs = EEB()->helpers->parse_html_attributes( 'href="tel:1\x22 onclick=alert(1)//" class="a\nb"' );
+
+        $this->assertSame( 'tel:1\x22 onclick=alert(1)//', $attrs['href'] );
+        $this->assertSame( 'a\nb', $attrs['class'] );
+    }
+
+    /**
+     * Whatever reaches the encoder, the href must stay one attribute: antispambot() leaves
+     * each character raw half the time, a quote included. Covers the custom-href path and
+     * the mailto path's no-JavaScript branch; 50 copies make the old code fail every run.
+     */
+    public function test_href_output_escapes_quotes_left_raw_by_antispambot(): void
+    {
+        $tel = '';
+        $mailto = '';
+        for ( $i = 0; $i < 50; $i++ ) {
+            $tel .= $this->encoding->create_protected_href_att( 't', [ 'href' => 'tel:1" onclick=alert(1)//' ] );
+            $mailto .= $this->encoding->create_protected_mailto( 't', [ 'href' => 'mailto:a@b.co" onclick=alert(1)//' ], 'without_javascript' );
+        }
+
+        $this->assertAnchorsOnlyHave( $tel, [ 'href', 'class', 'data-wpel-link' ] );
+        $this->assertAnchorsOnlyHave( $mailto, [ 'href', 'class', 'data-wpel-link' ] );
+    }
+
+    /**
+     * @param string[] $allowed
+     */
+    private function assertAnchorsOnlyHave( string $html, array $allowed ): void
+    {
+        $dom = new \DOMDocument();
+        libxml_use_internal_errors( true );
+        $dom->loadHTML( '<?xml encoding="UTF-8"><div>' . $html . '</div>' );
+        libxml_clear_errors();
+
+        $anchors = $dom->getElementsByTagName( 'a' );
+        $this->assertGreaterThan( 0, $anchors->length, 'No anchor in output' );
+
+        foreach ( $anchors as $anchor ) {
+            foreach ( $anchor->attributes as $attr ) {
+                $this->assertContains(
+                    strtolower( $attr->name ),
+                    $allowed,
+                    'Unexpected attribute "' . $attr->name . '" on anchor: attribute breakout'
+                );
+            }
+        }
+    }
+
     public function test_href_att_encodes_href_with_antispambot(): void
     {
         $result = $this->encoding->create_protected_href_att(
