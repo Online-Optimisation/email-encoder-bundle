@@ -30,7 +30,7 @@ class HivePress implements IntegrationInterface {
     public function deactivate_logic( $fields ) {
 
         $uri = isset( $_SERVER['REQUEST_URI'] )
-            ? wp_parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH )
+            ? wp_parse_url( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ), PHP_URL_PATH )
             : ''
         ;
 

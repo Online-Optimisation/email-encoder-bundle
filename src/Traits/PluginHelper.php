@@ -241,6 +241,11 @@ trait PluginHelper
      */
     public function log( $data ): void
     {
+        if ( ! defined( 'WP_DEBUG' ) || ! WP_DEBUG ) {
+            return;
+        }
+
+        // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log, WordPress.PHP.DevelopmentFunctions.error_log_print_r -- Debug logging, only with WP_DEBUG on.
         error_log( print_r( $data, true ) );
     }
 

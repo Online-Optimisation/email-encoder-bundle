@@ -131,6 +131,82 @@ class Encoding
     }
 
     /**
+     * antispambot() that keeps multibyte characters whole
+     *
+     * antispambot() works byte by byte, so it can turn one byte of a multibyte character into
+     * an entity and leave the next one raw. That is invalid UTF-8, and esc_attr() / esc_html()
+     * turn invalid UTF-8 into an empty string: a protected link with an "ü" in its address
+     * lost its whole href. Only the ASCII runs go through antispambot(); other characters
+     * are kept as they are.
+     *
+     * Like antispambot() this is not an escaper: escape the result for where it is printed.
+     *
+     * @param string $text
+     * @return string
+     */
+    public function antispambot_utf8( string $text ): string
+    {
+        return (string) preg_replace_callback(
+            '/[\x00-\x7F]+/',
+            function ( $match ) {
+                return antispambot( $match[0] );
+            },
+            $text
+        );
+    }
+
+    /**
+     * Obfuscate plain text for printing between HTML tags
+     *
+     * antispambot() leaves each character raw half the time, so a "<" or ">" in the text
+     * is escaped as well. The &#NN; entities antispambot() writes are left as they are.
+     *
+     * @param string $text
+     * @return string
+     */
+    public function obfuscate_text( string $text ): string
+    {
+        return str_replace( [ '<', '>' ], [ '&lt;', '&gt;' ], $this->antispambot_utf8( $text ) );
+    }
+
+    /**
+     * Obfuscate the text of an HTML fragment and keep its markup as it is
+     *
+     * Used by the "Encode (HTML)" method. antispambot() on markup is unsafe: it turns a random
+     * "<" or quote into an entity. Once the opening quote of an attribute value is an entity,
+     * the value ends at the next space and the rest of it (" onmouseover=...") is read as new
+     * attributes. So only the text between tags is obfuscated; tags, comments and
+     * <script>/<style> blocks are copied unchanged. A "<" that does not open a tag
+     * ("1 < 2") is text, and is escaped with it.
+     *
+     * @param string $html
+     * @return string
+     */
+    public function obfuscate_html( string $html ): string
+    {
+        $self = $this;
+
+        $result = preg_replace_callback(
+            '#(<!--.*?-->|<script\b.*?</script\s*>|<style\b.*?</style\s*>|<[a-z/!?][^>]*>)|([^<]+|<)#is',
+            function ( $match ) use ( $self ) {
+                if ( isset( $match[2] ) ) {
+                    return $self->obfuscate_text( $match[2] );
+                }
+
+                return $match[1];
+            },
+            $html
+        );
+
+        if ( $result === null ) {
+            // Only on a PCRE failure: fall back to the text alone rather than raw markup.
+            return $this->obfuscate_text( wp_strip_all_tags( $html ) );
+        }
+
+        return $result;
+    }
+
+    /**
      * Encode email in input field
      * @param string $input
      * @param string $email
@@ -247,7 +323,7 @@ class Encoding
                     // antispambot() only obfuscates: it leaves about half the characters raw,
                     // a quote included, so the result still needs esc_attr() (which keeps its
                     // &#NN; entities as they are).
-                    $link .= 'href="' . esc_attr( antispambot( $value ) ) . '" ';
+                    $link .= 'href="' . esc_attr( $this->antispambot_utf8( $value ) ) . '" ';
                 } else {
                     $encoded_email = $this->get_encoded_email( $email );
 
@@ -336,7 +412,7 @@ class Encoding
         // the title (the phone number) into aria-label on its icon link.
         foreach ( [ 'title', 'aria-label' ] as $text_attr ) {
             if ( ! empty( $attrs[ $text_attr ] ) ) {
-                $attrs[ $text_attr ] = antispambot( $attrs[ $text_attr ] );
+                $attrs[ $text_attr ] = $this->antispambot_utf8( $attrs[ $text_attr ] );
             }
         }
 
@@ -349,7 +425,7 @@ class Encoding
         foreach ( $attrs as $key => $value ) {
             if ( strtolower( $key ) === 'href' ) {
                 // antispambot() is not an escaper (see create_protected_mailto()).
-                $link .= 'href="' . esc_attr( antispambot( $value ) ) . '" ';
+                $link .= 'href="' . esc_attr( $this->antispambot_utf8( $value ) ) . '" ';
             } else {
                 $link .= esc_attr( $key ) . '="' . esc_attr( $value ) . '" ';
             }
@@ -465,7 +541,7 @@ class Encoding
         // a protected tel: link, any custom href text) falls through to the JS/CSS methods
         // instead of emitting a broken <img src="">.
         if ( $email_for_image !== '' ) {
-            $display = '<img src="' . $this->generate_email_image_url( $email_for_image ) . '" />';
+            $display = '<img src="' . esc_url( (string) $this->generate_email_image_url( $email_for_image ) ) . '" />';
         } elseif ( $protection_method !== 'without_javascript' ) {
             $display = $this->dynamic_js_email_encoding( $display, $protection_text );
         } else {
@@ -532,7 +608,9 @@ class Encoding
 
 
         while ( $offset < $length ) {
-            $protected .= '<span class="eeb-sd">' . antispambot( substr( $rev, $offset, $interval ) ) . '</span>';
+            // The text was entity-decoded above, so it can hold a raw "<": obfuscate_text()
+            // escapes it rather than leaving it to antispambot()'s coin toss.
+            $protected .= '<span class="eeb-sd">' . $this->obfuscate_text( substr( $rev, $offset, $interval ) ) . '</span>';
 
             // Dummy content between real segments confuses scrapers. It's kept hidden from
             // humans via CSS, but we also inline display:none so it never leaks as visible

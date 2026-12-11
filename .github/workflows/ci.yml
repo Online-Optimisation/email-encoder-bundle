@@ -1,6 +1,7 @@
 # Same three gates as the local /check skill: PHPStan on the whole tree,
 # PHPCS on the PHP files a change touches, and the PHPUnit suite against a
-# real WordPress install.
+# real WordPress install. Plus WordPress Plugin Check on the plugin as it
+# ships, which WordPress.org asks to pass before each release.
 name: CI
 
 on:
@@ -110,3 +111,34 @@ jobs:
       - name: Run PHPUnit
         working-directory: ${{ env.WP_ROOT }}/wp-content/plugins/email-encoder-bundle
         run: vendor/bin/phpunit
+
+  plugin-check:
+    name: Plugin Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          coverage: none
+
+      # Check the plugin as it ships: the runtime autoloader only, and none of
+      # the repo's dotfiles, tests or dev tool configs.
+      - name: Build the plugin as released
+        run: |
+          composer install --no-dev --optimize-autoloader --no-interaction --no-progress
+          mkdir -p build/email-encoder-bundle
+          rsync -a ./ build/email-encoder-bundle/ \
+            --exclude='/.*' \
+            --exclude=/build \
+            --exclude=/tests \
+            --exclude=/phpcs.xml.dist \
+            --exclude=/phpstan.neon \
+            --exclude=/phpstan-bootstrap.php \
+            --exclude=/phpunit.xml.dist
+
+      - uses: wordpress/plugin-check-action@v1
+        with:
+          build-dir: ./build/email-encoder-bundle
+          slug: email-encoder-bundle

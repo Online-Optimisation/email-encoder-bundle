@@ -1,9 +1,12 @@
 <?php
 if ( ! defined( 'ABSPATH' ) ) exit;
 
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- This template is included inside a method (it uses $this), so its variables are local to that method, not globals.
+
 $settings = $this->getSetting();
 
 // Tab persistence via URL: ?tab=advanced. Falls back to General.
+// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks which settings tab to show; nothing is saved.
 $requested_tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '';
 $active_tab    = $requested_tab; // validated against $tabs after the array is built below.
 

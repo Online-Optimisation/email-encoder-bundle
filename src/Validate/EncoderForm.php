@@ -185,6 +185,7 @@ class EncoderForm
     {
 
         if ( $parameters === null ) {
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only compares the query parameter names with the exclusion list; nothing is saved.
             $parameters = $_GET;
         }
 

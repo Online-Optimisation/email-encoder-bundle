@@ -246,7 +246,7 @@ class Filters
 
                 $image_link = $self->generateEmailImageUrl( $matches[0] );
                 if ( ! empty( $image_link ) ) {
-                    $protected_return = '<img src="' . $image_link . '" />';
+                    $protected_return = '<img src="' . esc_url( (string) $image_link ) . '" />';
                 } else {
                     $protected_return = antispambot( $matches[0] );
                 }
@@ -261,7 +261,9 @@ class Filters
             } elseif ( $protection_method === 'no_encoding' ) {
                 $protected_return = $matches[0];
             } else {
-                $protected_return = $replace_by;
+                // The protection text replaces the email wherever it is, attribute values
+                // included, so it is printed as text.
+                $protected_return = esc_html( $replace_by );
             }
 
             // mark link as successfully encoded (for admin users)
@@ -334,12 +336,16 @@ class Filters
             foreach ( $custom_attr_list as $s_attr ) {
                 $attr_name = trim( $s_attr );
 
+                if ( $attr_name === '' ) {
+                    continue;
+                }
+
                 $callbackEncodeCustomLinks = function ( $match ) use ( $self, $protection_method ) {
                     $attrs = $this->helper()->parse_html_attributes( $match[1] );
                     return $self->createProtectedHrefAtt( $match[4], $attrs, $protection_method );
                 };
 
-                $regexpMailtoLink = '/<a[\s+]*(([^>]*)href=["\']' . addslashes( $attr_name ) . '\:([^>]*)["\' ])>(.*?)<\/a[\s+]*>/is';
+                $regexpMailtoLink = '/<a[\s+]*(([^>]*)href=["\']' . preg_quote( $attr_name, '/' ) . '\:([^>]*)["\' ])>(.*?)<\/a[\s+]*>/is';
 
                 $content = preg_replace_callback( $regexpMailtoLink, $callbackEncodeCustomLinks, $content ) ?? '';
             }

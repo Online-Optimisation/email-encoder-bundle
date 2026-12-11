@@ -26,6 +26,7 @@ class Wpml implements IntegrationInterface {
             return $fields;
         }
 
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only detects the WPML app screen; nothing is saved.
         if ( is_user_logged_in() && isset( $_GET['wpml-app'] ) && ! empty( $_GET['wpml-app'] ) ) {
             if ( isset( $fields[ 'protect' ] ) ) {
                 if ( isset( $fields[ 'protect' ]['value'] ) ) {
