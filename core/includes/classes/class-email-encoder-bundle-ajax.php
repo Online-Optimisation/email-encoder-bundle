@@ -62,16 +62,14 @@ class Email_Encoder_Ajax{
     {
         check_ajax_referer( 'eeb_form', 'eebsec' );
 
-        $email     = sanitize_email( $_POST['eebEmail'] ?? '' );
-        $method    = sanitize_text_field( $_POST['eebMethod'] ?? '' );
-        $display   = wp_kses_post( $_POST['eebDisplay'] ?? '' );
-        $display   = $display ?: $email;
-
-        $EEB       = Email_Encoder::instance();
+        $email   = isset( $_POST['eebEmail'] ) && is_string( $_POST['eebEmail'] ) ? sanitize_email( wp_unslash( $_POST['eebEmail'] ) ) : '';
+        $method  = isset( $_POST['eebMethod'] ) && is_string( $_POST['eebMethod'] ) ? sanitize_text_field( wp_unslash( $_POST['eebMethod'] ) ) : '';
+        $display = isset( $_POST['eebDisplay'] ) && is_string( $_POST['eebDisplay'] ) ? wp_kses_post( wp_unslash( $_POST['eebDisplay'] ) ) : '';
+        $display = $display ?: $email;
 
         $class     = esc_attr( $this->getSetting( 'class_name', true ) );
         $protect   = (string) $this->getSetting( 'protection_text', true );
-        $link      = '<a href="mailto:' . $email . '" class="' . $class . '">' . $display . '</a>';
+        $link      = '<a href="mailto:' . esc_attr( $email ) . '" class="' . $class . '">' . $display . '</a>';
 
         switch ( $method ) {
             case 'rot13':
@@ -83,14 +81,18 @@ class Email_Encoder_Ajax{
                 break;
 
             default:
-                $link = '<a href="mailto:' . antispambot($email) . '" class="' . $class . '">' . antispambot($display) . '</a>';
+                // $display is HTML: obfuscate its text only (see Encoding::obfuscate_html()).
+                $link = '<a href="mailto:' . esc_attr( antispambot( $email ) ) . '" class="' . $class . '">' . $this->validate()->encoding->obfuscate_html( $display ) . '</a>';
         }
 
         # @TODO: Proper way to do this
         // wp_send_json_success( apply_filters('eeb/ajax/encoder_form_response', $link) );
 
-        # @TODO: Old way
-        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Output is encoded email HTML built with antispambot/rot13/escape encoding; escaping would break the protection.
+        // The response is code for the visitor to copy (encoder-form.js puts it in a textarea),
+        // not a page: send it as plain text so a browser never renders it as HTML.
+        header( 'Content-Type: text/plain; charset=' . get_option( 'blog_charset' ) );
+
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Plain-text response (see the header above): it is the encoded link code shown in the form's textarea; escaping it would change the code.
         echo apply_filters('eeb/ajax/encoder_form_response', $link);
         exit;
     }

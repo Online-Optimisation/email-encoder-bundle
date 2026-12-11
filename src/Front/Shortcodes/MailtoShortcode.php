@@ -66,7 +66,7 @@ class MailtoShortcode
 
         $class_name = ' ' . $this->helper()->sanitize_html_attributes( $extra_attrs );
         $class_name .= ' class="' . esc_attr( $custom_class ) . '"';
-        $mailto = '<a href="mailto:' . $email . '"' . $class_name . '>' . $display . '</a>';
+        $mailto = '<a href="mailto:' . esc_attr( $email ) . '"' . $class_name . '>' . $display . '</a>';
 
         switch ( $method ) {
             case 'enc_ascii':
@@ -92,7 +92,8 @@ class MailtoShortcode
             case 'enc_html':
             case 'encode':
             default:
-                $mailto = '<a href="mailto:' . antispambot( $email ) . '"' . $class_name . '>' . antispambot( $display ) . '</a>';
+                // $display is HTML: obfuscate its text only (see Encoding::obfuscate_html()).
+                $mailto = '<a href="mailto:' . esc_attr( antispambot( $email ) ) . '"' . $class_name . '>' . $this->validate()->encoding->obfuscate_html( $display ) . '</a>';
                 break;
         }
 

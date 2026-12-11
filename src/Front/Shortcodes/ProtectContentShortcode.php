@@ -58,7 +58,8 @@ class ProtectContentShortcode
             case 'enc_html':
             case 'encode':
             default:
-                $content = antispambot( $content );
+                // $content is HTML: obfuscate its text only (see Encoding::obfuscate_html()).
+                $content = $this->validate()->encoding->obfuscate_html( $content );
                 break;
         }
 

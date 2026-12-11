@@ -15,10 +15,9 @@ class Email_Encoder_Helpers {
 			return false;
 		}
 
-		if( isset( $_GET['page'] ) ) {
-			if( $_GET['page'] == $param ) {
-				return true;
-			}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only compares the admin page slug; nothing is changed.
+		if( isset( $_GET['page'] ) && is_string( $_GET['page'] ) && sanitize_text_field( wp_unslash( $_GET['page'] ) ) === $param ) {
+			return true;
 		}
 
 		return false;
@@ -139,19 +138,22 @@ class Email_Encoder_Helpers {
 	 */
 	public function get_current_url( $with_args = true ) {
 
-		$current_url = ( isset( $_SERVER['HTTPS'] ) && $_SERVER['HTTPS'] == 'on' ) ? 'https://' : 'http://';
+		$current_url = is_ssl() ? 'https://' : 'http://';
 
-		$host_part = $_SERVER['SERVER_NAME'];
-		if( strpos( $host_part, $_SERVER['HTTP_HOST'] ) === false ) {
+		$host_part   = isset( $_SERVER['SERVER_NAME'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_NAME'] ) ) : '';
+		$http_host   = isset( $_SERVER['HTTP_HOST'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_HOST'] ) ) : '';
+		$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
+
+		if( $http_host !== '' && strpos( $host_part, $http_host ) === false ) {
 
 		    //Validate against HTTP_HOST in case SERVER_NAME has no "www" set
-			if( strpos( $_SERVER['HTTP_HOST'], '://www.' ) !== false && strpos( $host_part, '://www.' ) === false ) {
+			if( strpos( $http_host, '://www.' ) !== false && strpos( $host_part, '://www.' ) === false ) {
 				$host_part = str_replace( '://', '://www.', $host_part );
 			}
 
 		}
 
-		$current_url .= sanitize_text_field( $host_part ) . sanitize_text_field( $_SERVER['REQUEST_URI'] );
+		$current_url .= $host_part . $request_uri;
 
 	    if( $with_args ) {
 	        return $current_url;
@@ -185,63 +187,83 @@ class Email_Encoder_Helpers {
 	 *
 	 * @since 2.1.4
      * @param string $text
-	 * @return mixed Array on success, empty string otherwise
+	 * @return mixed Array of attributes (empty when none are found), as filtered by eeb/helpers/parse_html_attributes
 	 */
 	public function parse_html_attributes( string $text ) {
 
 		$attributes = $this->parse_atts_literal( $text );
 
-		// if( is_array( $attributes ) ) {
-			foreach( $attributes as $ak => $av ){
+		// An attribute name with an @ (Alpine's @click="...") is not matched by
+		// shortcode_parse_atts(), which returns it as an unnamed value: split it back into
+		// name and value. Unnamed values only: a named attribute whose value starts with "@"
+		// (title="@handle") is just text, and expanding it let a visitor turn the title of a
+		// link in a comment into a new attribute such as @click.
+		$ident = '@';
+		foreach( $attributes as $ak => $av ){
 
-				//Check if a given string contains an @ as this breaks attributes by default
-				$ident = '@';
-				if( substr( $av, 0, strlen( $ident ) ) === $ident ){
-					$validated_attribute = substr( $av, strlen( $ident ) );
-					$new_attr = $this->parse_atts_literal( $validated_attribute );
-
-					// if( is_array( $new_attr ) ){
-						foreach( $new_attr as $nak => $nav ){
-
-							$index = array_search( $ak , array_keys( $attributes ) );
-
-							// Create a new array with the updated key and value.
-							$new_array = [];
-							$i = 0;
-							foreach( $attributes as $key => $value ) {
-								if ($i == $index) {
-									$new_key = $ident . $nak;
-									$new_array[ $new_key ] = $nav;
-								} else {
-									$new_array[$key] = $value;
-								}
-								$i++;
-							}
-
-							$attributes = $new_array;
-						}
-					// }
-				}
-
+			if( ! is_int( $ak ) || substr( $av, 0, strlen( $ident ) ) !== $ident ){
+				continue;
 			}
-		// }
+
+			$new_attr = $this->parse_atts_literal( substr( $av, strlen( $ident ) ) );
+
+			// Put the parsed attributes where the unnamed value was.
+			$new_array = [];
+			foreach( $attributes as $key => $value ) {
+				if( $key === $ak ) {
+					foreach( $new_attr as $nak => $nav ){
+						$new_array[ $ident . $nak ] = $nav;
+					}
+				} else {
+					$new_array[ $key ] = $value;
+				}
+			}
+
+			$attributes = $new_array;
+		}
 
 		return apply_filters( 'eeb/helpers/parse_html_attributes', $attributes, $text );
 	}
 
 	/**
-	 * shortcode_parse_atts() without its C-style unescaping
+	 * Split a string of HTML attributes without decoding the values
 	 *
-	 * shortcode_parse_atts() decodes C-style escapes in every value (plain stripcslashes()
-	 * before WordPress 7.1.5), so the text \x22 in page HTML, which KSES lets through in
-	 * comments, came back as a real double quote. Doubling the backslashes first makes the
-	 * decoding return the value exactly as written.
+	 * The same tokenizer as shortcode_parse_atts() (get_shortcode_atts_regex()), without its
+	 * stripcslashes() step. That step decoded C-style escapes in every value, so the text
+	 * \x22 in page HTML, which KSES keeps in comments, came back as a real double quote
+	 * (CVE-2026-111803, CVE-2026-131691). Values are returned exactly as written in the
+	 * page; they must be escaped when they are printed again.
 	 *
 	 * @param string $text
 	 * @return array<int|string, string>
 	 */
 	private function parse_atts_literal( string $text ) {
-		return shortcode_parse_atts( str_replace( '\\', '\\\\', $text ) );
+		$attributes = [];
+
+		// As shortcode_parse_atts(): no-break and zero-width spaces separate attributes too.
+		$text = (string) preg_replace( "/[\x{00a0}\x{200b}]+/u", ' ', $text );
+
+		if ( ! preg_match_all( get_shortcode_atts_regex(), $text, $matches, PREG_SET_ORDER ) ) {
+			return $attributes;
+		}
+
+		foreach ( $matches as $m ) {
+			if ( ! empty( $m[1] ) ) {
+				$attributes[ strtolower( $m[1] ) ] = $m[2];
+			} elseif ( ! empty( $m[3] ) ) {
+				$attributes[ strtolower( $m[3] ) ] = $m[4];
+			} elseif ( ! empty( $m[5] ) ) {
+				$attributes[ strtolower( $m[5] ) ] = $m[6];
+			} elseif ( isset( $m[7] ) && strlen( $m[7] ) ) {
+				$attributes[] = $m[7];
+			} elseif ( isset( $m[8] ) && strlen( $m[8] ) ) {
+				$attributes[] = $m[8];
+			} elseif ( isset( $m[9] ) ) {
+				$attributes[] = $m[9];
+			}
+		}
+
+		return $attributes;
 	}
 
 	/**
