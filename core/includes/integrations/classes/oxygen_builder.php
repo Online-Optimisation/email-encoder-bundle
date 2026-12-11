@@ -28,6 +28,7 @@ class OxygenBuilder implements IntegrationInterface {
             return $fields;
         }
 
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only detects the page builder's editor; nothing is saved.
         if ( isset( $_GET['ct_builder'] ) && $_GET['ct_builder'] === 'true' ) {
             if ( isset( $fields[ 'protect' ] ) ) {
                 if ( isset( $fields[ 'protect' ]['value'] ) ) {

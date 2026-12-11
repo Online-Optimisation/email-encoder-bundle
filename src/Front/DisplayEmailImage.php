@@ -1,8 +1,10 @@
-<?php
+<?php // phpcs:ignore PSR1.Files.SideEffects.FoundWithSymbols -- WordPress guard against direct access.
 
 namespace OnlineOptimisation\EmailEncoderBundle\Front;
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
 
 use OnlineOptimisation\EmailEncoderBundle\Traits\PluginHelper;
 
@@ -19,17 +21,20 @@ class DisplayEmailImage
 
     public function display_email_image(): void
     {
-        if ( ! isset( $_GET['eeb_mail'] ) ) {
+        // A public image URL: eeb_hash signs it (checked below), so there is no nonce.
+        // phpcs:disable WordPress.Security.NonceVerification.Recommended
+        if ( ! isset( $_GET['eeb_mail'], $_GET['eeb_hash'] ) || ! is_string( $_GET['eeb_mail'] ) || ! is_string( $_GET['eeb_hash'] ) ) {
             return;
         }
 
-        $email = sanitize_email( base64_decode( $_GET['eeb_mail'] ) );
+        $email = sanitize_email( (string) base64_decode( sanitize_text_field( wp_unslash( $_GET['eeb_mail'] ) ) ) );
+        $hash  = sanitize_text_field( wp_unslash( $_GET['eeb_hash'] ) );
+        // phpcs:enable WordPress.Security.NonceVerification.Recommended
 
-        if ( ! is_email( $email ) || ! isset( $_GET['eeb_hash'] ) ) {
+        if ( ! is_email( $email ) ) {
             return;
         }
 
-        $hash = (string) $_GET['eeb_hash'];
         $secret = $this->settings()->get_email_image_secret();
 
         if ( ! function_exists( 'imagefontwidth' ) ) {

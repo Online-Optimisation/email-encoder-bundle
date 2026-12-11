@@ -28,6 +28,7 @@ class DiviTheme implements IntegrationInterface {
             return $fields;
         }
 
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only detects the page builder's editor; nothing is saved.
         if ( isset( $_GET['et_fb'] ) && $_GET['et_fb'] == '1' ) {
             if ( isset( $fields['protect'] ) ) {
                 if ( isset( $fields['protect']['value'] ) ) {

@@ -1,8 +1,10 @@
-<?php
+<?php // phpcs:ignore PSR1.Files.SideEffects.FoundWithSymbols -- WordPress guard against direct access.
 
 namespace OnlineOptimisation\EmailEncoderBundle\Admin;
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
 
 use OnlineOptimisation\EmailEncoderBundle\Traits\PluginHelper;
 
@@ -37,11 +39,13 @@ class Admin
     public function save_settings_admin(): void
     {
         // $this->log( __METHOD__ );
-        if ( !isset( $_POST[ $this->getPageName() . '_nonce' ] ) ) {
-            return;
-        };
+        $nonce_field = $this->getPageName() . '_nonce';
 
-        if ( ! wp_verify_nonce( $_POST[ $this->getPageName() . '_nonce' ], $this->getPageName() ) ) {
+        if ( ! isset( $_POST[ $nonce_field ] ) || ! is_string( $_POST[ $nonce_field ] ) ) {
+            return;
+        }
+
+        if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST[ $nonce_field ] ) ), $this->getPageName() ) ) {
             wp_die( esc_html__( 'You don\'t have permission to update these settings.', 'email-encoder-bundle' ) );
         }
 

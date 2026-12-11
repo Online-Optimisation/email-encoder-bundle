@@ -19,9 +19,12 @@ class Email_Encoder_Ajax{
         $EEB  = Email_Encoder::instance();
         $page = $EEB->settings->get_page_name();
 
+        // Only checks which AJAX action is running; handle() verifies the nonce.
+        // phpcs:disable WordPress.Security.NonceVerification.Missing
         $is_target_admin_page = $EEB->helpers->is_page( $page )
-            || ( wp_doing_ajax() && ( $_POST['action'] ?? '' ) === 'eeb_get_email_form_output')
+            || ( wp_doing_ajax() && isset( $_POST['action'] ) && is_string( $_POST['action'] ) && sanitize_key( wp_unslash( $_POST['action'] ) ) === 'eeb_get_email_form_output' )
         ;
+        // phpcs:enable WordPress.Security.NonceVerification.Missing
 
         if ( $is_target_admin_page ) {
             add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_scripts' ] );

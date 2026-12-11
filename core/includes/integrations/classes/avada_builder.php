@@ -42,10 +42,12 @@ class AvadaBuilder implements IntegrationInterface {
     }
 
     private function isEdit(): bool {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only detects the page builder's editor; nothing is saved.
         return isset( $_GET['fb-edit'] );
     }
 
     private function isBuilder(): bool {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only detects the page builder's editor; nothing is saved.
         return isset( $_GET['builder'] );
     }
 
