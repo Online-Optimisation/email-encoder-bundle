@@ -3,8 +3,8 @@ Contributors: onlineoptimisation
 Tags: anti spam, protect, encode, encrypt, hide
 Requires at least: 4.7
 Requires PHP: 7.4
-Tested up to: 7.1
-Stable tag: 2.5.6
+Tested up to: 7.2
+Stable tag: 2.5.7
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Author URI: https://wpemailencoder.com/
@@ -126,9 +126,17 @@ Yes, since version 1.3.0 also special characters are supported.
 
 == Changelog ==
 
+= 2.5.7: December 11, 2026 =
+* Security: Fixed a stored cross-site scripting (XSS) issue in the "Encode (HTML)" method of the [eeb_mailto] and [eeb_protect_content] shortcodes (`method="encode"`): HTML in the display text could become a live script. Only users who can write posts (Contributor and above) could add it. The method, also used by the template functions and the encoder form, now encodes only the text and keeps HTML tags as they are. Please update.
+* Security: A link in a comment whose title started with "@" was given an extra attribute (such as @click, which Alpine.js and Vue run as code)
+* Security: More hardening: the protection text and email image URLs are escaped, the encoder form answers in plain text, link attributes are read without any unescaping, and request values are unslashed and checked
+* Fix: Since 2.5.6, protected email links using the "without JavaScript" method could lose their address when it held non-ASCII characters (for example ?subject=Grüße)
+* Fix: Special characters in Protect custom href attributes could blank the page content
+* Tested up to WordPress 7.2
+
 = 2.5.6: November 24, 2026 =
 * Security: Fixed a stored cross-site scripting (XSS) issue in protected phone and other custom links (CVE-2026-111803). Only sites with a value such as "tel" in Protect custom href attributes were affected. Thanks to Wordfence for the responsible disclosure. Please update.
-* Security: Protected email links using the "without JavaScript" method now escape the link address the same way
+* Security: Protected email links using the "without JavaScript" method now escape the link address the same way (CVE-2026-131691)
 * Fix: Admin notices that other plugins keep hidden (for example an empty "REST API error" notice from Real Cookie Banner) showed up on the Email Encoder settings page
 * Tested up to WordPress 7.1
 
