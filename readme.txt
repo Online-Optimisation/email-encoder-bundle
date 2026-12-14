@@ -4,7 +4,7 @@ Tags: anti spam, protect, encode, encrypt, hide
 Requires at least: 4.7
 Requires PHP: 7.4
 Tested up to: 7.2
-Stable tag: 2.5.7
+Stable tag: 2.5.8
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Author URI: https://wpemailencoder.com/
@@ -125,6 +125,11 @@ Yes, since version 1.3.0 also special characters are supported.
 * Title icon on Admin Options Page was made by [Jack Cai](http://www.doublejdesign.co.uk/)
 
 == Changelog ==
+
+= 2.5.8: December 15, 2026 =
+* Security: Fixed a stored cross-site scripting (XSS) issue in the encoder form of the [eeb_form] shortcode, eeb_form() and the Tools tab (CVE-2026-136207). A fake copy of the form placed before it in a post could stand in for the form's fields, and the form's script showed its text as HTML when the page loaded. Only users who can write posts (Contributor and above) could add it. The script now only uses the forms the plugin printed, and the Mailto Link example shows the display text as plain text. Thanks to Wordfence for the responsible disclosure. Please update.
+* Security: The encoder form's labels are escaped, and its script reads the generated code only as text
+* Fix: Two encoder forms on the same page no longer share their fields. Each form now has its own ids: if your theme styles the form by id (#eeb-email and so on), use the classes of the same names instead
 
 = 2.5.7: December 11, 2026 =
 * Security: Fixed a stored cross-site scripting (XSS) issue in the "Encode (HTML)" method of the [eeb_mailto] and [eeb_protect_content] shortcodes (`method="encode"`): HTML in the display text could become a live script. Only users who can write posts (Contributor and above) could add it. The method, also used by the template functions and the encoder form, now encodes only the text and keeps HTML tags as they are. Please update.
