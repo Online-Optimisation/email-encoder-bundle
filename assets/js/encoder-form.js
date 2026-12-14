@@ -1,75 +1,121 @@
-jQuery( document ).ready( function( $ ) {
+/* Email Encoder: the encoder form of [eeb_form], eeb_form() and the Tools tab */
+/*global jQuery, eeb_ef, window, document*/
+jQuery( function ( $ ) {
 
     'use strict';
 
-    var $wrap = $('.eeb-form');
-    var $email = $wrap.find('#eeb-email');
-    var $display = $wrap.find('#eeb-display');
-    var prevEmail;
+    // Only the forms the plugin rendered on this page are set up. Each one gets
+    // a new random id, which EncoderForm::enqueue_form_script() adds to this
+    // list. Post content can copy the form's classes or ids, but not these ids,
+    // so markup outside the forms is never read or written here.
+    var formIds = Array.isArray( window.eebEncoderForms ) ? window.eebEncoderForms : [];
+    var setUp = {};
 
-    // get encoded email ( ajax call )
-    var getEncoded = function () {
-        // stop when email field is empty
-        if (!$email.val()) {
-            return;
-        }
-
-        // empty the output field
-        $wrap.find('#eeb-encoded-output').val('');
-
-        // get the encoded email link
-        $.post( eeb_ef.ajaxurl, {
-            action: 'eeb_get_email_form_output',
-            eebsec : eeb_ef.security,
-            eebEmail: $email.val(),
-            eebDisplay: $display.val() || $email.val(),
-            eebMethod: $wrap.find('#eeb-encode-method').val()
-        }, function ( response ) {
-            $wrap.find('#eeb-encoded-output').val( response );
-            $wrap.find('.eeb-output').fadeIn();
-        });
-
+    // The preview links only an address that looks like one, so its href is
+    // always a plain mailto: link.
+    var isEmail = function ( value ) {
+        return /^[^\s@<>"'\\]+@[^\s@<>"'\\.]+(\.[^\s@<>"'\\.]+)+$/.test( value );
     };
 
-    // hide output
-    $wrap.find('.eeb-output').hide();
+    var setUpForm = function ( root ) {
+        var $wrap = $( root );
+        var $email = $wrap.find( '.eeb-email' );
+        var $display = $wrap.find( '.eeb-display' );
+        var $method = $wrap.find( '.eeb-encode-method' );
+        var $output = $wrap.find( '.eeb-output' );
+        var $code = $wrap.find( '.eeb-encoded-output' );
+        var example = $wrap.find( '.eeb-example' ).get( 0 );
+        var prevEmail;
 
-    // auto-set display field
-    $email.keyup(function () {
-        var email = $email.val();
-        var display = $display.val();
+        // get encoded email ( ajax call )
+        var getEncoded = function () {
+            var email = $email.val();
 
-        if (!display || display === prevEmail) {
-            $display.val(email);
-        }
+            // stop when email field is empty
+            if ( ! email ) {
+                return;
+            }
 
-        prevEmail = email;
-    });
+            // empty the output field
+            $code.val( '' );
 
-    // get encoded link on these events
-    $wrap.find('#eeb-email, #eeb-display')
-        .keyup(function () {
-            if ($display.val().length > 0) {
-                // show example how it will appear on the page
-                $wrap.find('.eeb-example')
-                    .html('<a href="mailto:' + $email.val() + '">' + $display.val() + '</a>')
-                    .parents('tr').fadeIn();
+            // get the encoded email link: code to copy, kept as text
+            $.post( eeb_ef.ajaxurl, {
+                action: 'eeb_get_email_form_output',
+                eebsec: eeb_ef.security,
+                eebEmail: email,
+                eebDisplay: $display.val() || email,
+                eebMethod: $method.val()
+            }, function ( response ) {
+                $code.val( response );
+                $output.fadeIn();
+            }, 'text' );
+        };
+
+        // show an example of how the link will appear on the page. It is built
+        // from DOM nodes: the display text is set as text, never read as HTML.
+        var showExample = function () {
+            var email = String( $email.val() || '' ).trim();
+            var display = String( $display.val() || '' );
+            var link;
+
+            if ( ! example ) {
+                return;
+            }
+
+            example.textContent = '';
+
+            if ( display.length > 0 ) {
+                link = document.createElement( 'a' );
+
+                if ( isEmail( email ) ) {
+                    link.setAttribute( 'href', 'mailto:' + email );
+                }
+
+                link.textContent = display;
+                example.appendChild( link );
+                $( example ).closest( 'tr' ).fadeIn();
             } else {
-                $wrap.find('.eeb-example').parents('tr').fadeOut();
+                $( example ).closest( 'tr' ).fadeOut();
             }
 
             // clear code field
-            $wrap.find('.eeb-output').fadeOut();
-            $wrap.find('#eeb-encoded-output').val('');
-        })
-        .keyup();
+            $output.fadeOut();
+            $code.val( '' );
+        };
 
-    $wrap.find('#eeb-encode-method').bind('change keyup', function () {
-        getEncoded();
-    });
+        // hide output
+        $output.hide();
 
-    $wrap.find('#eeb-ajax-encode').click(function () {
-        getEncoded();
-    });
+        // auto-set display field
+        $email.on( 'input', function () {
+            var email = $email.val();
+            var display = $display.val();
 
-  });
+            if ( ! display || display === prevEmail ) {
+                $display.val( email );
+            }
+
+            prevEmail = email;
+        } );
+
+        // update the example while typing, and now for values the browser
+        // kept (for example after going back to the page)
+        $email.add( $display ).on( 'input', showExample );
+        showExample();
+
+        $method.on( 'change keyup', getEncoded );
+
+        $wrap.find( '.eeb-ajax-encode' ).on( 'click', getEncoded );
+    };
+
+    $.each( formIds, function ( i, id ) {
+        var root = typeof id === 'string' ? document.getElementById( id ) : null;
+
+        if ( root && ! setUp[ id ] ) {
+            setUp[ id ] = true;
+            setUpForm( root );
+        }
+    } );
+
+} );
