@@ -27,7 +27,19 @@ class EncoderForm
      */
     public function get_encoder_form()
     {
-        $powered_by = '<p class="powered-by">' . __('Powered by free', 'email-encoder-bundle') . ' <a rel="external" href="https://wordpress.org/plugins/email-encoder-bundle/">Email Encoder</a></p>';
+        // A new random id for each form. encoder-form.js sets up only the forms whose ids
+        // enqueue_form_script() passes to it, and finds their fields inside them. Post
+        // content can copy the form's classes or ids, but not this id, so the script
+        // never reads or writes markup outside the forms the plugin rendered.
+        $form_id = 'eeb-form-' . wp_rand() . '-' . wp_rand();
+        $ids     = [
+            'email'   => $form_id . '-email',
+            'display' => $form_id . '-display',
+            'method'  => $form_id . '-method',
+            'output'  => $form_id . '-output',
+        ];
+
+        $powered_by = '<p class="powered-by">' . esc_html__( 'Powered by free', 'email-encoder-bundle' ) . ' <a rel="external" href="https://wordpress.org/plugins/email-encoder-bundle/">Email Encoder</a></p>';
 
         $smethods = array(
             'rot13' => __( 'Rot13 (Javascript)', 'email-encoder-bundle' ),
@@ -37,7 +49,7 @@ class EncoderForm
         $method_options = '';
         $selected = false;
         foreach ( $smethods as $method_name => $name ) {
-            $method_options .= '<option value="' . $method_name . '"' . ( ($selected === false ) ? ' selected="selected"' : '') . '>' . $name . '</option>';
+            $method_options .= '<option value="' . esc_attr( $method_name ) . '"' . ( ($selected === false ) ? ' selected="selected"' : '') . '>' . esc_html( $name ) . '</option>';
             $selected = true;
         }
 
@@ -51,32 +63,30 @@ class EncoderForm
             'powered_by' => $powered_by,
         );
 
-        extract( $labels );
-
-        $form = '<div class="eeb-form">'
+        $form = '<div class="eeb-form" id="' . esc_attr( $form_id ) . '">'
             . '<form>'
             . '<fieldset>'
             . '<div class="input">'
             . '<table>'
             . '<tbody>'
             . '<tr>'
-            . '<th><label for="eeb-email">' . $email . '</label></th>'
-            . '<td><input type="text" class="regular-text" id="eeb-email" name="eeb-email" /></td>'
+            . '<th><label for="' . esc_attr( $ids['email'] ) . '">' . esc_html( $labels['email'] ) . '</label></th>'
+            . '<td><input type="text" class="regular-text eeb-email" id="' . esc_attr( $ids['email'] ) . '" name="eeb-email" /></td>'
             . '</tr>'
             . '<tr>'
-            . '<th><label for="eeb-display">' . $display . '</label></th>'
-            . '<td><input type="text" class="regular-text" id="eeb-display" name="eeb-display" /></td>'
+            . '<th><label for="' . esc_attr( $ids['display'] ) . '">' . esc_html( $labels['display'] ) . '</label></th>'
+            . '<td><input type="text" class="regular-text eeb-display" id="' . esc_attr( $ids['display'] ) . '" name="eeb-display" /></td>'
             . '</tr>'
             . '<tr>'
-            . '<th>' . $mailto . '</th>'
+            . '<th>' . esc_html( $labels['mailto'] ) . '</th>'
             . '<td><span class="eeb-example"></span></td>'
             . '</tr>'
             . '<tr>'
-            . '<th><label for="eeb-encode-method">' . $method . '</label></th>'
-            . '<td><select id="eeb-encode-method" name="eeb-encode-method" class="postform">'
+            . '<th><label for="' . esc_attr( $ids['method'] ) . '">' . esc_html( $labels['method'] ) . '</label></th>'
+            . '<td><select class="postform eeb-encode-method" id="' . esc_attr( $ids['method'] ) . '" name="eeb-encode-method">'
             . $method_options
             . '</select>'
-            . '<input type="button" id="eeb-ajax-encode" name="eeb-ajax-encode" value="' . $create_link . '" />'
+            . '<input type="button" class="eeb-ajax-encode" name="eeb-ajax-encode" value="' . esc_attr( $labels['create_link'] ) . '" />'
             . '</td>'
             . '</tr>'
             . '</tbody>'
@@ -86,8 +96,8 @@ class EncoderForm
             . '<table>'
             . '<tbody>'
             . '<tr>'
-            . '<th><label for="eeb-encoded-output">' . $output . '</label></th>'
-            . '<td><textarea class="large-text node" id="eeb-encoded-output" name="eeb-encoded-output" cols="50" rows="4"></textarea></td>'
+            . '<th><label for="' . esc_attr( $ids['output'] ) . '">' . esc_html( $labels['output'] ) . '</label></th>'
+            . '<td><textarea class="large-text node eeb-encoded-output" id="' . esc_attr( $ids['output'] ) . '" name="eeb-encoded-output" cols="50" rows="4"></textarea></td>'
             . '</tr>'
             . '</tbody>'
             . '</table>'
@@ -101,7 +111,7 @@ class EncoderForm
          // `eeb_form_content` filter callbacks that read it as the powered_by toggle.
         $form = apply_filters('eeb_form_content', $form, $labels, true );
 
-        $this->enqueue_form_script();
+        $this->enqueue_form_script( $form_id );
 
         return $form;
     }
@@ -113,8 +123,13 @@ class EncoderForm
      * renders — no matter the surface (shortcode in a widget, FSE block,
      * eeb_form() in a theme file, etc.). wp_enqueue_script is idempotent,
      * so the admin-side admin_enqueue_scripts path still works fine.
+     *
+     * Each call also adds the form's id to window.eebEncoderForms, the list of
+     * forms the script sets up.
+     *
+     * @param string $form_id The id of the form's wrapper element.
      */
-    private function enqueue_form_script(): void
+    private function enqueue_form_script( string $form_id ): void
     {
         $file = EEB_PLUGIN_DIR . 'core/includes/assets/js/encoder-form.js';
         $ver  = file_exists( $file ) ? filemtime( $file ) : false;
@@ -131,6 +146,15 @@ class EncoderForm
             'ajaxurl'  => admin_url( 'admin-ajax.php' ),
             'security' => wp_create_nonce( 'eeb_form' ),
         ] );
+
+        // Add the form to the list the script sets up. Anything else the page has named
+        // eebEncoderForms (such as an element with that id) is replaced by the list.
+        wp_add_inline_script(
+            'eeb-js-ajax-ef',
+            'window.eebEncoderForms = Array.isArray( window.eebEncoderForms ) ? window.eebEncoderForms : [];'
+            . 'window.eebEncoderForms.push( ' . wp_json_encode( $form_id ) . ' );',
+            'before'
+        );
     }
 
 
