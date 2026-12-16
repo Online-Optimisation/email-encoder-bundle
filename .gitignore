@@ -1,7 +1,8 @@
 .DS_Store
 /.idea
 /.vscode
-/.claude
+/.claude/*
+!/.claude/CLAUDE.md
 phpunit.xml
 
 /vendor/
