@@ -1,0 +1,151 @@
+# Ships the plugin to WordPress.org when a release commit reaches master.
+#
+# A release pull request (a `release:` commit) sets the new version in three
+# places, the Version header and EEB_VERSION in email-encoder-bundle.php and
+# Stable tag in readme.txt, and adds a "= X.Y.Z: <date> =" changelog entry.
+# When it merges, this workflow finds a version with no vX.Y.Z tag yet. It
+# builds the plugin the same way as the Plugin Check job in ci.yml, commits
+# the build to SVN trunk and tags/X.Y.Z, then tags the commit vX.Y.Z and
+# publishes a GitHub release with that changelog entry and the zip. Pushes
+# that leave the version alone (every fix PR) release nothing.
+#
+# It needs two repository secrets: SVN_USERNAME (the WordPress.org username)
+# and SVN_PASSWORD (the SVN password generated under Account & Security in
+# the WordPress.org profile, not the account password).
+#
+# On a pull request that touches the version files or this workflow, it runs
+# the same build and SVN steps as a dry run, without the secrets and without
+# the SVN commit, so the job log lists the files that trunk would gain, change
+# or lose, and the zip is attached to the run.
+name: Release
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - email-encoder-bundle.php
+      - readme.txt
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PHP_VERSION: '8.4'
+  SLUG: email-encoder-bundle
+  DRY_RUN: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  release:
+    name: Release to WordPress.org
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the version
+        id: version
+        run: |
+          header=$(sed -n 's/^ \* Version: *//p' email-encoder-bundle.php | tr -d '[:space:]')
+          constant=$(sed -n "s/^define( 'EEB_VERSION', *'\([^']*\)' );.*/\1/p" email-encoder-bundle.php)
+          stable=$(sed -n 's/^Stable tag: *//p' readme.txt | tr -d '[:space:]')
+          echo "Version header: $header, EEB_VERSION: $constant, Stable tag: $stable"
+          if [ -z "$header" ] || [ "$header" != "$constant" ] || [ "$header" != "$stable" ]; then
+            echo "::error::The Version header and EEB_VERSION in email-encoder-bundle.php and Stable tag in readme.txt must be the same version."
+            exit 1
+          fi
+          version=$header
+          if ! awk -v h="= ${version}:" 'index($0, h) == 1 { found = 1 } END { exit !found }' readme.txt; then
+            echo "::error::readme.txt has no changelog entry for $version (a line starting with \"= ${version}:\")."
+            exit 1
+          fi
+
+          if [ "$DRY_RUN" = true ]; then
+            note="Dry run of $version: nothing is committed to SVN or tagged."
+            ship=true
+          elif [ "$GITHUB_REF" != refs/heads/master ]; then
+            note="Releases only ship from master."
+            ship=false
+          elif git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            note="v$version is already tagged: nothing to release."
+            ship=false
+          else
+            note="v$version has no tag yet: releasing $version to WordPress.org."
+            ship=true
+          fi
+          echo "$note"
+          echo "$note" >> "$GITHUB_STEP_SUMMARY"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "ship=$ship" >> "$GITHUB_OUTPUT"
+
+      - name: Check the SVN secrets
+        if: steps.version.outputs.ship == 'true' && env.DRY_RUN != 'true'
+        env:
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+        run: |
+          if [ -z "$SVN_USERNAME" ] || [ -z "$SVN_PASSWORD" ]; then
+            echo "::error::Add the SVN_USERNAME and SVN_PASSWORD secrets under Settings > Secrets and variables > Actions, then re-run this job."
+            exit 1
+          fi
+
+      - uses: shivammathur/setup-php@v2
+        if: steps.version.outputs.ship == 'true'
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          coverage: none
+
+      # Keep this step the same as "Build the plugin as released" in ci.yml.
+      - name: Build the plugin as released
+        if: steps.version.outputs.ship == 'true'
+        run: |
+          composer install --no-dev --optimize-autoloader --no-interaction --no-progress
+          mkdir -p build/email-encoder-bundle
+          rsync -a ./ build/email-encoder-bundle/ \
+            --exclude='/.*' \
+            --exclude=/build \
+            --exclude=/tests \
+            --exclude=/phpcs.xml.dist \
+            --exclude=/phpstan.neon \
+            --exclude=/phpstan-bootstrap.php \
+            --exclude=/phpunit.xml.dist
+
+      # Copies the build to trunk, copies trunk to tags/VERSION and commits
+      # both in one SVN commit. It skips the commit if tags/VERSION exists.
+      # A dry run uses a made-up version so it always reaches the file list.
+      - name: Deploy to WordPress.org
+        id: deploy
+        if: steps.version.outputs.ship == 'true'
+        uses: 10up/action-wordpress-plugin-deploy@54bd289b8525fd23a5c365ec369185f2966529c2 # 2.3.0
+        with:
+          dry-run: ${{ env.DRY_RUN }}
+          generate-zip: true
+        env:
+          SVN_USERNAME: ${{ env.DRY_RUN == 'true' && 'dry-run' || secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ env.DRY_RUN == 'true' && 'dry-run' || secrets.SVN_PASSWORD }}
+          BUILD_DIR: build/email-encoder-bundle
+          VERSION: ${{ env.DRY_RUN == 'true' && format('{0}-dry-run', steps.version.outputs.version) || steps.version.outputs.version }}
+
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.ship == 'true'
+        with:
+          name: email-encoder-bundle-${{ steps.version.outputs.version }}
+          path: ${{ steps.deploy.outputs.zip-path }}
+
+      - name: Tag and publish the GitHub release
+        if: steps.version.outputs.ship == 'true' && env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          ZIP: ${{ steps.deploy.outputs.zip-path }}
+        run: |
+          awk -v h="= ${VERSION}:" 'index($0, h) == 1 { on = 1; next } on && /^= / { exit } on { print }' readme.txt > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" "$ZIP" --target "$GITHUB_SHA" --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          echo "Published https://wordpress.org/plugins/$SLUG/ $VERSION and GitHub release v$VERSION." >> "$GITHUB_STEP_SUMMARY"

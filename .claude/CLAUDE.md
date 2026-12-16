@@ -75,4 +75,8 @@ WP_ROOT=/path/to/wordpress vendor/bin/phpunit --filter EncodingTest
 
 ## Release package
 
-The WordPress.org package leaves out dotfiles and dot-folders (this file is in `.claude/` for that reason), `tests/`, `docs/` and the PHPStan, PHPCS and PHPUnit configs, and ships `vendor/` from `composer install --no-dev --optimize-autoloader`. A new development-only file at the top level must also be excluded there and in the build step of the Plugin Check job in `ci.yml`.
+The WordPress.org package leaves out dotfiles and dot-folders (this file is in `.claude/` for that reason), `tests/`, `docs/` and the PHPStan, PHPCS and PHPUnit configs, and ships `vendor/` from `composer install --no-dev --optimize-autoloader`. A new development-only file at the top level must also be excluded in the build step of the Plugin Check job in `ci.yml` and the same step in `release.yml`.
+
+## Releases
+
+Merging a release pull request ships it. A release PR has one `release: X.Y.Z` commit that sets the version in all three places (the `Version:` header and `EEB_VERSION` in `email-encoder-bundle.php`, `Stable tag` in `readme.txt`) and adds a `= X.Y.Z: <Month D, YYYY> =` changelog entry at the top of the changelog in `readme.txt`. When it reaches `master`, `.github/workflows/release.yml` sees a version with no `vX.Y.Z` tag, builds the package, commits it to WordPress.org SVN `trunk` and `tags/X.Y.Z`, then tags the commit `vX.Y.Z` and publishes a GitHub release with that changelog entry. Fix PRs leave the version alone, so merging them ships nothing. On a release PR the same workflow does a dry run and lists the files that SVN `trunk` would gain, change or lose.

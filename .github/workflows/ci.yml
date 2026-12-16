@@ -124,7 +124,8 @@ jobs:
           coverage: none
 
       # Check the plugin as it ships: the runtime autoloader only, and none of
-      # the repo's dotfiles, tests or dev tool configs.
+      # the repo's dotfiles, tests or dev tool configs. release.yml builds the
+      # WordPress.org package with the same step: change both together.
       - name: Build the plugin as released
         run: |
           composer install --no-dev --optimize-autoloader --no-interaction --no-progress
