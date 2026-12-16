@@ -58,8 +58,8 @@ class Email_Encoder_Settings {
     /** @var array< string, mixed > */
 	private array $values = [];
 
-	private string $version;
-	private string $email_image_secret;
+	private string $version = '';
+	private string $email_image_secret = '';
 
     /** @var array< string, string > > */
 	private array $template_tags= [
@@ -351,6 +351,8 @@ class Email_Encoder_Settings {
 
 	/**
 	 * Return the email_image_secret
+	 *
+	 * Empty while plain emails are not converted to images.
 	 *
 	 * @return string - the email_image_secret
 	 */
