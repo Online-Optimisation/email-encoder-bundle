@@ -4,7 +4,7 @@ Tags: anti spam, protect, encode, encrypt, hide
 Requires at least: 4.7
 Requires PHP: 7.4
 Tested up to: 7.2
-Stable tag: 2.5.8
+Stable tag: 2.5.9
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Author URI: https://wpemailencoder.com/
@@ -125,6 +125,10 @@ Yes, since version 1.3.0 also special characters are supported.
 * Title icon on Admin Options Page was made by [Jack Cai](http://www.doublejdesign.co.uk/)
 
 == Changelog ==
+
+= 2.5.9: December 17, 2026 =
+* Fix: With Full protection, a page that contained the text `<body` a second time (for example inside an inline script) was cut off at that point, losing the rest of the content, the footer and the footer scripts. The whole page is now kept
+* Fix: With "Plain emails by converting them to PNG images" turned off (the default), opening an email image link, such as an old one or one made up by a bot, caused a PHP fatal error instead of showing the page. Such links are now ignored
 
 = 2.5.8: December 15, 2026 =
 * Security: Fixed a stored cross-site scripting (XSS) issue in the encoder form of the [eeb_form] shortcode, eeb_form() and the Tools tab (CVE-2026-136207). A fake copy of the form placed before it in a post could stand in for the form's fields, and the form's script showed its text as HTML when the page loaded. Only users who can write posts (Contributor and above) could add it. The script now only uses the forms the plugin printed, and the Mailto Link example shows the display text as plain text. Thanks to Wordfence for the responsible disclosure. Please update.
