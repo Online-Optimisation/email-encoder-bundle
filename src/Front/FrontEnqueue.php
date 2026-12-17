@@ -1,8 +1,10 @@
-<?php
+<?php // phpcs:ignore PSR1.Files.SideEffects.FoundWithSymbols -- WordPress guard against direct access.
 
 namespace OnlineOptimisation\EmailEncoderBundle\Front;
 
-if ( ! defined( 'ABSPATH' ) ) exit;
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
 
 use OnlineOptimisation\EmailEncoderBundle\Traits\PluginHelper;
 
@@ -30,7 +32,7 @@ class FrontEnqueue
             wp_enqueue_script(
                 'eeb-js-frontend',
                 $this->assetJsUrl( 'custom.js' ),
-                [ 'jquery' ],
+                [],
                 $js_version,
                 $footer_scripts
             );

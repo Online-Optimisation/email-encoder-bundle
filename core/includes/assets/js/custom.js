@@ -1,6 +1,6 @@
 /* Email Encoder */
-/*global jQuery, window*/
-jQuery(function ($) {
+/*global window, document*/
+(function () {
 
     'use strict';
 
@@ -84,48 +84,93 @@ jQuery(function ($) {
         var email = fetchEmail(el);
 
         if (email) {
-           rtl.text(email);
-           rtl.removeClass('eeb-rtl');
+            Array.prototype.forEach.call(rtl, function (node) {
+                node.textContent = email;
+                node.classList.remove('eeb-rtl');
+            });
         }
     }
 
-    // prepare for copying email
-    document.addEventListener('copy', function(e){
-        $('a[data-enc-email]').each(function () {
-            var rtl = $(this).find('.eeb-rtl');
+    // find the protected link an event belongs to; the target can be an icon
+    // inside the link (e.g. an SVG path), or not an element at all
+    function findLink(e) {
+        var target = e.target;
 
-            if (rtl.text()) {
-                revert(this, rtl);
+        if (!target || target.nodeType !== 1 || typeof target.closest !== 'function') {
+            return null;
+        }
+
+        return target.closest('a[data-enc-email]');
+    }
+
+    // prepare for copying email
+    document.addEventListener('copy', function () {
+        Array.prototype.forEach.call(document.querySelectorAll('a[data-enc-email]'), function (el) {
+            var rtl = el.querySelectorAll('.eeb-rtl');
+            var text = '';
+
+            Array.prototype.forEach.call(rtl, function (node) {
+                text += node.textContent;
+            });
+
+            if (text) {
+                revert(el, rtl);
             }
         });
-        console.log('copy');
     });
 
     // hydrate the mailto href the moment the visitor engages with the link,
-    // before any click / middle-click / "open in new tab" navigation resolves
-    $('body').on('mousedown touchstart focusin', 'a[data-enc-email]', function () {
-        hydrateMailto(this);
-    });
+    // before any click / middle-click / "open in new tab" navigation resolves.
+    // Listeners go on the document: the script can run in <head>, before <body>
+    // exists, and links added to the page later are covered too.
+    function engage(e) {
+        var link = findLink(e);
+
+        if (link) {
+            hydrateMailto(link);
+        }
+    }
+
+    document.addEventListener('mousedown', engage);
+    document.addEventListener('touchstart', engage, { passive: true });
+    document.addEventListener('focusin', engage);
 
     // set mailto click
-    $('body').on('click', 'a[data-enc-email]', function () {
-        // Already hydrated to a real mailto (on mousedown/touch/focus): let the
-        // browser handle it natively. Otherwise open it ourselves.
-        if ((this.getAttribute('href') || '').indexOf('mailto:') === 0) {
+    document.addEventListener('click', function (e) {
+        var link = findLink(e);
+
+        // primary button only, as before: other buttons already hydrated the
+        // link on mousedown and are left to the browser
+        if (!link || e.button > 0) {
             return;
         }
 
-        mailto(this);
+        // Already hydrated to a real mailto (on mousedown/touch/focus): let the
+        // browser handle it natively. Otherwise open it ourselves.
+        if ((link.getAttribute('href') || '').indexOf('mailto:') === 0) {
+            return;
+        }
+
+        mailto(link);
     });
 
-    // parse title attribute
-    $('a[data-enc-email]').each(function () {
-        parseTitle(this);
-    });
+    // parse title attributes and input fields once the document is ready
+    function init() {
+        // parse title attribute
+        Array.prototype.forEach.call(document.querySelectorAll('a[data-enc-email]'), function (el) {
+            parseTitle(el);
+        });
 
-    // parse input fields
-    $('input[data-enc-email]').each(function () {
-        setInputValue(this);
-    });
+        // parse input fields
+        Array.prototype.forEach.call(document.querySelectorAll('input[data-enc-email]'), function (el) {
+            setInputValue(el);
+        });
+    }
 
-});
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+
+}());
