@@ -37,7 +37,10 @@ class Filters
 
         $content = $this->filter_soft_dom_attributes( $content, 'char_encode' );
 
-        $htmlSplit = preg_split( '/(<body(([^>]*)>))/is', $content, -1, PREG_SPLIT_DELIM_CAPTURE );
+        // Split only at the first <body> tag: [0] head, [1] the body tag, [4] everything after it.
+        // Without the limit, any later "<body" (e.g. a string inside an inline script) started a
+        // new piece and everything from there to </html> was dropped from the page.
+        $htmlSplit = preg_split( '/(<body\b(([^>]*)>))/is', $content, 2, PREG_SPLIT_DELIM_CAPTURE );
 
         if ( ! is_array( $htmlSplit) || count( $htmlSplit ) < 4 ) {
             return $content;
