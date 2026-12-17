@@ -35,6 +35,12 @@ class DisplayEmailImage
             return;
         }
 
+        // Image URLs are only issued, and the signing secret only loaded, while plain emails
+        // are converted to images. With that off this is an ordinary page request.
+        if ( ! (bool) $this->getSetting( 'convert_plain_to_image', true, 'filter_body' ) ) {
+            return;
+        }
+
         $secret = $this->settings()->get_email_image_secret();
 
         if ( ! function_exists( 'imagefontwidth' ) ) {
