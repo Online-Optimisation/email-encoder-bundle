@@ -335,10 +335,15 @@ class Filters
         $custom_href_attr = (string) $this->getSetting( 'custom_href_attr', true );
 
         if ( ! empty( $custom_href_attr ) ) {
-            $custom_attr_list = explode( ',', $custom_href_attr );
-            foreach ( $custom_attr_list as $s_attr ) {
-                $attr_name = trim( $s_attr );
+            // Accept the scheme as the field's label writes it ("tel:", "tel://"), and spaces
+            // or semicolons as separators. A scheme listed twice is applied once: a second
+            // pass can match the protected link again and encode its href twice.
+            $custom_attr_list = [];
+            foreach ( preg_split( '/[\s,;]+/', $custom_href_attr, -1, PREG_SPLIT_NO_EMPTY ) ?: [] as $s_attr ) {
+                $custom_attr_list[] = strtolower( rtrim( $s_attr, ':/' ) );
+            }
 
+            foreach ( array_unique( $custom_attr_list ) as $attr_name ) {
                 if ( $attr_name === '' ) {
                     continue;
                 }
