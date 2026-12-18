@@ -335,11 +335,19 @@ class Filters
         $custom_href_attr = (string) $this->getSetting( 'custom_href_attr', true );
 
         if ( ! empty( $custom_href_attr ) ) {
-            $custom_attr_list = explode( ',', $custom_href_attr );
-            foreach ( $custom_attr_list as $s_attr ) {
-                $attr_name = trim( $s_attr );
+            // Accept the scheme as the field's label writes it ("tel:", "tel://"), and spaces
+            // or semicolons as separators. A scheme listed twice is applied once: a second
+            // pass can match the protected link again and encode its href twice.
+            $custom_attr_list = [];
+            foreach ( preg_split( '/[\s,;]+/', $custom_href_attr, -1, PREG_SPLIT_NO_EMPTY ) ?: [] as $s_attr ) {
+                $custom_attr_list[] = strtolower( rtrim( $s_attr, ':/' ) );
+            }
 
-                if ( $attr_name === '' ) {
+            foreach ( array_unique( $custom_attr_list ) as $attr_name ) {
+                // Skip entries that were only colons or slashes. Skip mailto too:
+                // filter_mailto_links() has already protected those links, and a second
+                // pass could encode their href twice.
+                if ( $attr_name === '' || $attr_name === 'mailto' ) {
                     continue;
                 }
 
