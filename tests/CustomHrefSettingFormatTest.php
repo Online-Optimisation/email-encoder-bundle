@@ -28,6 +28,10 @@ final class CustomHrefSettingFormatTest extends TestCase
     /** Added by create_protected_href_att() only; the page markup never has it. */
     private const MARKER = 'data-wpel-link="ignore"';
 
+    private const MAILTO_HREF = 'mailto:info@example.com';
+
+    private const MAILTO_PAGE = '<p><a href="mailto:info@example.com">Email us</a></p>';
+
     /** @var array<string, mixed> */
     private array $saved_options = [];
 
@@ -139,6 +143,52 @@ final class CustomHrefSettingFormatTest extends TestCase
     public function provide_duplicate_settings(): array
     {
         return $this->withMethods( [ 'tel, tel:', 'tel, tel' ] );
+    }
+
+    /**
+     * "mailto" in the field must not start a custom href pass: filter_mailto_links() has
+     * already protected those links. Without JavaScript, that pass matched every protected
+     * mailto whose "mailto:" antispambot() left raw (about 1 in 128) and encoded its href a
+     * second time, which breaks the link. 1000 links make that near certain to show.
+     *
+     * @dataProvider provide_mailto_settings
+     */
+    public function test_mailto_in_the_setting_does_not_encode_mailto_links_twice( string $setting ): void
+    {
+        $copies = 1000;
+
+        $filtered = $this->filter( $setting, 'without_javascript', str_repeat( self::MAILTO_PAGE, $copies ) );
+
+        $this->assertStringNotContainsString( 'href="' . self::MAILTO_HREF . '"', $filtered, 'A mailto link was left unprotected' );
+        $this->assertSame( $copies, substr_count( $filtered, self::MARKER ) );
+
+        preg_match_all( '/<a\s[^>]*?\bhref="([^"]*)"/i', $filtered, $matches );
+        $this->assertCount( $copies, $matches[1] );
+
+        $broken = [];
+        foreach ( $matches[1] as $href ) {
+            $decoded = html_entity_decode( $href, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+            if ( $decoded !== self::MAILTO_HREF ) {
+                $broken[] = $decoded;
+            }
+        }
+
+        $this->assertSame(
+            [],
+            $broken,
+            count( $broken ) . ' of ' . $copies . ' mailto hrefs were encoded twice with custom_href_attr "' . $setting . '"'
+        );
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public function provide_mailto_settings(): array
+    {
+        return [
+            '"tel, mailto:"' => [ 'tel, mailto:' ],
+            '"tel, mailto"'  => [ 'tel, mailto' ],
+        ];
     }
 
     /**

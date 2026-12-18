@@ -344,7 +344,10 @@ class Filters
             }
 
             foreach ( array_unique( $custom_attr_list ) as $attr_name ) {
-                if ( $attr_name === '' ) {
+                // Skip entries that were only colons or slashes. Skip mailto too:
+                // filter_mailto_links() has already protected those links, and a second
+                // pass could encode their href twice.
+                if ( $attr_name === '' || $attr_name === 'mailto' ) {
                     continue;
                 }
 
